@@ -176,6 +176,12 @@ fn enclosing_scope(node: &tree_sitter::Node<'_>, src: &[u8], language: &str) -> 
         ("python", "class_definition") => "name",
         ("javascript" | "jsx" | "typescript" | "tsx", "function_declaration") => "name",
         ("javascript" | "jsx" | "typescript" | "tsx", "class_declaration") => "name",
+        (
+            "javascript" | "jsx" | "typescript" | "tsx",
+            "lexical_declaration" | "variable_declaration",
+        ) => {
+            return crate::parser::module_level_function_binding_name(node, src);
+        }
         ("go", "function_declaration") => "name",
         ("go", "method_declaration") => "name",
         ("java", "class_declaration") => "name",

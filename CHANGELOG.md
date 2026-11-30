@@ -29,6 +29,11 @@ inkentry uses [Semantic Versioning](https://semver.org/).
   positions, and the top results no longer change with `--limit`. Queries
   that name an identifier (`parse_config`, `parseConfig`, `Foo::new`) lean on
   full-text matches. Nothing to re-index.
+- **The call graph names JavaScript and TypeScript function constants as
+  callers.** A call inside `const Picker = () => …`, `memo(…)` or
+  `forwardRef(…)` now records `Picker` as its caller, so `search --graph`
+  finds the callers and callees of React components and arrow functions.
+  Files indexed before this release keep their old edges until they change.
 
 ## [1.2.0] — 2026-10-05
 

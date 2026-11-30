@@ -1,5 +1,6 @@
 mod bindings;
 mod coverage;
+mod function_bindings;
 mod receivers;
 mod visibility;
 
