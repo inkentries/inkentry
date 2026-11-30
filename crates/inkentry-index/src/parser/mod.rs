@@ -2,6 +2,8 @@ mod ruby_body;
 mod text;
 mod ts_walker;
 
+pub(crate) use ts_walker::module_level_function_binding_name;
+
 use super::chunker::{Chunk, sliding_window};
 use anyhow::Result;
 use std::ops::ControlFlow;

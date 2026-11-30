@@ -580,6 +580,17 @@ fn is_module_level_function_binding(node: &tree_sitter::Node<'_>) -> bool {
     module_level && function_declarator(node).is_some()
 }
 
+// The name the chunker gives a module-level function binding, so edge
+// extraction can name the same scope as a call's caller.
+pub(crate) fn module_level_function_binding_name(
+    node: &tree_sitter::Node<'_>,
+    src: &[u8],
+) -> Option<String> {
+    is_module_level_function_binding(node)
+        .then(|| function_binding_name(node, src))
+        .flatten()
+}
+
 fn function_binding_name(node: &tree_sitter::Node<'_>, src: &[u8]) -> Option<String> {
     function_declarator(node)?
         .child_by_field_name("name")?
