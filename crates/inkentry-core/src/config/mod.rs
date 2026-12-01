@@ -104,7 +104,7 @@ struct ProjectIndexConfig {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ReconcileMode {
-    /// Write as today; `candidates`/`related` are additive response fields.
+    /// Always write; `candidates`/`related` are still reported in the response.
     #[default]
     Off,
     /// Refuse a write with an unresolved duplicate-band candidate.

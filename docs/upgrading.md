@@ -1,5 +1,25 @@
 # Upgrading
 
+## 1.2.x to 1.3.0
+
+**Optional: run `inkentry index --force` once in each indexed project.** Nothing
+stops working if you don't. Large Ruby classes are chunked differently in 1.3.0,
+so until a project is re-chunked `inkentry index` warns that it mixes chunk
+granularities.
+
+Neither store changes schema: `index.db` stays at version 20 and `memory.db` at
+15, and nothing migrates on first open.
+
+What is worth knowing:
+
+- **Code search results change.** Hybrid code results combine full-text and
+  semantic scores instead of rank positions, so their order differs from 1.2.x.
+  Nothing to re-index.
+- **New call-graph callers appear as files change.** JavaScript and TypeScript
+  function constants are named as callers only in files indexed by 1.3.0;
+  `inkentry index --force` names them everywhere at once.
+- **Embedding is faster.** Same vectors as 1.2.x, so nothing is re-embedded.
+
 ## 1.1.x to 1.2.0
 
 **Optional: run `inkentry index --force` once in each indexed project.** Nothing

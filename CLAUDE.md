@@ -506,6 +506,9 @@ backend.rs         — the EmbeddingBackend trait itself (this crate owns it; in
                      (Interactive / Bulk). The two lanes hold separate admission slots
                      and separate warm contexts, so an interactive embed is never shed
                      nor left queued behind a bulk index batch (ADR-096)
+examples/          — embed_bench (synthetic sequence-length sweep) and embed_throughput
+                     (chunks/s over a JSONL corpus of real embedding texts; --dump/--compare
+                     check that vectors are unchanged)
 vector.rs          — L2 normalisation for the embedder's output vectors
 error.rs           — EmbedError: the engine's failure kinds, kept distinct from a bare
                      anyhow::Error so the server's handlers can match on the kind
