@@ -9,6 +9,14 @@ inkentry uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-01
+
+**Upgrading: optionally run `inkentry index --force` once in each indexed
+project.** Large Ruby classes are now chunked differently (see Changed), and an
+index built by an earlier release warns until it is re-chunked. Nothing else is
+required: neither store's schema changes.
+See [Upgrading](docs/upgrading.md#12x-to-130).
+
 ### Changed
 
 - **Ruby class-level declarations are indexed by kind.** In a Ruby class too

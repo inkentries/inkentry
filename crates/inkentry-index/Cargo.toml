@@ -1,6 +1,6 @@
 [package]
 name = "inkentry-index"
-version = "1.2.0"
+version = "1.3.0"
 edition = "2024"
 description = "Code indexer for inkentry — parsers, chunker, graph edges, structural summaries"
 license = "MIT"
