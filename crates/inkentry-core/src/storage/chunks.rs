@@ -116,6 +116,7 @@ impl Database {
             Option<String>,
             String,
             usize,
+            String,
         )>,
     > {
         // Priority bands within one queue, data-driven, no cold/warm branching:
@@ -128,7 +129,7 @@ impl Database {
         //     mtime 0 and sort last.
         //   - c.id: final deterministic tiebreak.
         let mut stmt = self.conn.prepare_cached(
-            "SELECT c.id, c.name, c.metadata, c.summary, c.content, c.token_count
+            "SELECT c.id, c.name, c.metadata, c.summary, c.content, c.token_count, f.path
              FROM chunks c
              LEFT JOIN embeddings e ON e.chunk_id = c.id
              JOIN files f ON f.id = c.file_id
@@ -143,6 +144,7 @@ impl Database {
                 row.get::<_, Option<String>>(3)?,
                 row.get::<_, String>(4)?,
                 row.get::<_, i64>(5)? as usize,
+                row.get::<_, String>(6)?,
             ))
         })?;
         rows.collect::<rusqlite::Result<Vec<_>>>()

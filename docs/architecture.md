@@ -91,8 +91,12 @@ Chunks are embedded with **codefuse-ai/F2LLM-v2-330M** (Qwen3 decoder, 896-dim),
 served by `inkentry-server` via the llama.cpp engine (Metal GPU on macOS, Vulkan
 GPU on Windows/Linux, CPU elsewhere). Documents use the format:
 ```
-title: {name | "none"} | text: {content}
+title: {name | "none"} | scope: {container} | path: {file path} | summary: {summary} | text: {content}
 ```
+
+`scope` names the enclosing container (`impl Foo`, `class Invoice`, `type T`)
+and appears only when a chunk has one; `summary` appears only on file and module
+chunks.
 
 Queries use an instruction prefix: `Instruct: {instruction}\nQuery: {q}`. For
 example, code search uses `Instruct: Given a code search query, retrieve the

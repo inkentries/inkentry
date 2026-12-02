@@ -608,13 +608,15 @@ nodes become chunks, or what they are named, bumps `rules` in
 
 ### Embedding input format
 F2LLM-v2-330M (Qwen3 decoder, 896-dim) uses:
-- **Documents:** raw text — `title: {name | "none"} | text: {content}` (no instruction prefix)
+- **Documents:** raw text — `title: {name | "none"} [| scope: {parent_scope}] | path: {file path} [| summary: {summary}] | text: {docstring + content}` (no instruction prefix). `scope` is the enclosing container (`impl Foo`, `class Invoice`, `type T`); `summary` is a file or module chunk's structural summary.
 - **Queries:** `Instruct: <instruction>\nQuery: {q}`
   - Code search: `Instruct: Given a code search query, retrieve the relevant code snippets\nQuery: {q}`
   - Memory/QA: `Instruct: Given a question, retrieve passages that answer the question\nQuery: {q}`
 
-Document format is produced by `Chunk::embedding_text()` in
-`crates/inkentry-index/src/chunker.rs`. Query prefixes are applied by
+Document format is produced by `compose_embedding_text()` in
+`crates/inkentry-index/src/chunker.rs`, shared by `Chunk::embedding_text()` at
+parse time and the embed queue's reconstruction from stored rows. A change to
+the shape bumps `SUMMARY_SCHEME`. Query prefixes are applied by
 `handlers.rs` (server-side code search), `embed_query_vec()` in `helpers.rs`
 (the CLI-side memory/QA embed), and `embed_cmd.rs` (plumbing embed --query).
 Unified `search` embeds the one query under **both** prefixes — the code prefix

@@ -9,6 +9,18 @@ inkentry uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+**Upgrading: run `inkentry index --force` once in each indexed project.** Code
+chunks are embedded with their file path and enclosing type, so existing
+vectors no longer match new ones until the project is re-indexed.
+
+### Changed
+
+- **Code search finds code by where it lives.** Each code chunk is embedded
+  with its file path and the type it belongs to (`impl Invoice`,
+  `class Invoice`), so queries that name a model, module or directory rank the
+  right code higher. Rust impl blocks and Go methods are now named after
+  their type. Run `inkentry index --force` once to re-embed.
+
 ## [1.3.0] — 2026-12-01
 
 **Upgrading: optionally run `inkentry index --force` once in each indexed

@@ -139,9 +139,11 @@ pub(super) fn run_parse_phase(
     graph_pass::finish(db, acc.reextract_edges)?;
     let ParseAcc { indexed, .. } = acc;
 
-    // --force re-chunked every file; refresh the stamp or the chunker drift warning never clears.
+    // --force re-chunked every file, so every vector will be recomposed: refresh both
+    // stamps or the chunker drift warning never clears.
     if args.force {
         db.stamp_chunker_config(&inkentry_index::chunker_config_id())?;
+        db.stamp_summary_scheme()?;
     }
 
     Ok(ParseResult { indexed, removed })
@@ -149,15 +151,20 @@ pub(super) fn run_parse_phase(
 
 pub(super) fn missing_embedding_texts(db: &Database) -> Result<Vec<PendingEmbedding>> {
     let mut out = Vec::new();
-    for (chunk_id, name, metadata, summary, content, token_count) in
+    for (chunk_id, name, metadata, summary, content, token_count, path) in
         db.chunks_missing_embeddings()?
     {
         let tokens = match NonZeroUsize::new(token_count) {
             Some(stored) => stored.get(),
             None => estimate_tokens(&content),
         };
-        let text =
-            reconstruct_embedding_text(name.as_deref(), metadata.as_deref(), summary, content);
+        let text = reconstruct_embedding_text(
+            name.as_deref(),
+            Some(&path),
+            metadata.as_deref(),
+            summary,
+            content,
+        );
         out.push(PendingEmbedding {
             chunk_id,
             embedding_text: text,
@@ -167,28 +174,32 @@ pub(super) fn missing_embedding_texts(db: &Database) -> Result<Vec<PendingEmbedd
     Ok(out)
 }
 
-// Must match `Chunk::embedding_text`; the docstring is read back from the metadata JSON.
+// Must match `Chunk::embedding_text`; docstring and parent scope are read back
+// from the metadata JSON.
 pub(super) fn reconstruct_embedding_text(
     name: Option<&str>,
+    path: Option<&str>,
     metadata: Option<&str>,
     summary: Option<String>,
     content: String,
 ) -> String {
-    let title = name.unwrap_or("none");
-    let docstring = metadata
-        .and_then(|m| serde_json::from_str::<serde_json::Value>(m).ok())
-        .and_then(|v| {
-            v.get("docstring")
-                .and_then(|d| d.as_str().map(str::to_string))
-        });
-    let body = match docstring {
+    let meta = metadata.and_then(|m| serde_json::from_str::<serde_json::Value>(m).ok());
+    let field = |key: &str| {
+        meta.as_ref()
+            .and_then(|v| v.get(key))
+            .and_then(|d| d.as_str().map(str::to_string))
+    };
+    let body = match field("docstring") {
         Some(doc) => format!("{doc}\n{content}"),
         None => content,
     };
-    match summary {
-        Some(summary) => format!("title: {title} | summary: {summary} | text: {body}"),
-        None => format!("title: {title} | text: {body}"),
-    }
+    inkentry_index::compose_embedding_text(
+        name,
+        path,
+        field("parent_scope").as_deref(),
+        summary.as_deref(),
+        &body,
+    )
 }
 
 const ALWAYS_EXCLUDED_SENSITIVE_PATTERNS: &[&str] = &[
@@ -589,7 +600,7 @@ mod tests {
                 end_line: 3,
                 content: "fn do_thing() {}".to_string(),
                 docstring: docstring.map(str::to_string),
-                parent_scope: None,
+                parent_scope: Some("impl Thing".to_string()),
                 summary: None,
                 in_test_code: false,
             };
@@ -599,8 +610,13 @@ mod tests {
             })
             .to_string();
 
-            let reconstructed =
-                reconstruct_embedding_text(name, Some(&metadata), None, chunk.content.clone());
+            let reconstructed = reconstruct_embedding_text(
+                name,
+                Some("src/lib.rs"),
+                Some(&metadata),
+                None,
+                chunk.content.clone(),
+            );
             assert_eq!(
                 reconstructed,
                 chunk.embedding_text(),
@@ -633,7 +649,7 @@ mod tests {
                 end_line: 3,
                 content: "fn do_thing() {}".to_string(),
                 docstring: docstring.map(str::to_string),
-                parent_scope: None,
+                parent_scope: Some("impl Thing".to_string()),
                 summary: Some(summary.to_string()),
                 in_test_code: false,
             };
@@ -645,6 +661,7 @@ mod tests {
 
             let reconstructed = reconstruct_embedding_text(
                 name,
+                Some("src/lib.rs"),
                 Some(&metadata),
                 Some(summary.to_string()),
                 chunk.content.clone(),
@@ -790,7 +807,7 @@ mod tests {
                 end_line: 2,
                 content: content.to_string(),
                 docstring: docstring.map(str::to_string),
-                parent_scope: None,
+                parent_scope: Some("impl Thing".to_string()),
                 summary: None,
                 in_test_code: false,
             };

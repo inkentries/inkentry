@@ -63,22 +63,54 @@ pub struct Chunk {
 }
 
 impl Chunk {
-    /// The text passed to the embedding model, in document retrieval format:
-    /// `title: {title | "none"} | text: {content}`
-    ///
-    /// When a summary is present, it is prepended:
-    /// `title: {title} | summary: {summary} | text: {content}`
+    /// The text passed to the embedding model; see [`compose_embedding_text`].
     pub fn embedding_text(&self) -> String {
-        let title = self.name.as_deref().unwrap_or("none");
         let body = match &self.docstring {
             Some(doc) => format!("{doc}\n{}", self.content),
             None => self.content.clone(),
         };
-        match &self.summary {
-            Some(summary) => format!("title: {title} | summary: {summary} | text: {body}"),
-            None => format!("title: {title} | text: {body}"),
-        }
+        compose_embedding_text(
+            self.name.as_deref(),
+            Some(&self.file_path),
+            self.parent_scope.as_deref(),
+            self.summary.as_deref(),
+            &body,
+        )
     }
+}
+
+/// Document-side embedding text:
+/// `title: {name | "none"} [| scope: {parent_scope}] [| path: {file_path}] [| summary: {summary}] | text: {body}`.
+///
+/// The enclosing scope and the file path tell apart chunks whose own text
+/// says little about where they live (a `new` in each of three impls, a
+/// Rails model's `validate`). `body` is the docstring and content as stored.
+/// The indexer composes this at parse time and again from the stored row
+/// when the embed queue drains, so both must reach it with the same inputs.
+/// A change to this shape bumps `SUMMARY_SCHEME`.
+pub fn compose_embedding_text(
+    title: Option<&str>,
+    path: Option<&str>,
+    scope: Option<&str>,
+    summary: Option<&str>,
+    body: &str,
+) -> String {
+    let mut out = format!("title: {}", title.unwrap_or("none"));
+    if let Some(scope) = scope.filter(|s| !s.is_empty()) {
+        out.push_str(" | scope: ");
+        out.push_str(scope);
+    }
+    if let Some(path) = path.filter(|p| !p.is_empty()) {
+        out.push_str(" | path: ");
+        out.push_str(path);
+    }
+    if let Some(summary) = summary {
+        out.push_str(" | summary: ");
+        out.push_str(summary);
+    }
+    out.push_str(" | text: ");
+    out.push_str(body);
+    out
 }
 
 /// Soft ceiling for one chunk (tokens, chars/4 estimate). Oversized leaves are
@@ -104,7 +136,7 @@ pub fn set_chunk_token_cap(tokens: usize) {
 /// under a different configuration. Bump `rules` whenever a change alters
 /// which nodes become chunks or where windows are cut.
 pub fn chunker_config_id() -> String {
-    format!("max_chunk_tokens={};rules=5", chunk_token_cap())
+    format!("max_chunk_tokens={};rules=6", chunk_token_cap())
 }
 
 /// Whether `chunks` came from the file's syntax tree, as opposed to one

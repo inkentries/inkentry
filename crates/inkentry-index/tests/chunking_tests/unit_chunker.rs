@@ -193,13 +193,19 @@ fn make_chunk(name: Option<&str>, docstring: Option<&str>, content: &str) -> Chu
 #[test]
 fn embedding_text_with_name() {
     let c = make_chunk(Some("my_fn"), None, "fn my_fn() {}");
-    assert_eq!(c.embedding_text(), "title: my_fn | text: fn my_fn() {}");
+    assert_eq!(
+        c.embedding_text(),
+        "title: my_fn | path: src/lib.rs | text: fn my_fn() {}"
+    );
 }
 
 #[test]
 fn embedding_text_without_name_uses_none() {
     let c = make_chunk(None, None, "let x = 1;");
-    assert_eq!(c.embedding_text(), "title: none | text: let x = 1;");
+    assert_eq!(
+        c.embedding_text(),
+        "title: none | path: src/lib.rs | text: let x = 1;"
+    );
 }
 
 #[test]
@@ -207,7 +213,18 @@ fn embedding_text_prepends_docstring() {
     let c = make_chunk(Some("foo"), Some("/// Does foo."), "fn foo() {}");
     assert_eq!(
         c.embedding_text(),
-        "title: foo | text: /// Does foo.\nfn foo() {}"
+        "title: foo | path: src/lib.rs | text: /// Does foo.\nfn foo() {}"
+    );
+}
+
+#[test]
+fn embedding_text_carries_scope_then_path_then_summary() {
+    let mut c = make_chunk(Some("total"), None, "fn total() {}");
+    c.parent_scope = Some("impl Invoice".into());
+    c.summary = Some("total".into());
+    assert_eq!(
+        c.embedding_text(),
+        "title: total | scope: impl Invoice | path: src/lib.rs | summary: total | text: fn total() {}"
     );
 }
 

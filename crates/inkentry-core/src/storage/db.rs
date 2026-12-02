@@ -65,10 +65,11 @@ const REBUILT_FROM_KEY: &str = "rebuilt_from_version";
 
 /// Provenance tag for the embedding-input composition scheme, stamped into a
 /// DB's `index_meta` alongside `embedding_model` and `chunker_config`. Bump
-/// this whenever a change to the composed `summary:` text (including the
-/// tier-3 MMR `λ`, folded into this one scheme) invalidates stored vectors.
-/// The text is composed by `inkentry_index::summariser::compose_structural_summary`.
-pub const SUMMARY_SCHEME: &str = "structural_v1";
+/// this whenever a change to the embedded text invalidates stored vectors:
+/// its shape (`inkentry_index::compose_embedding_text`), the composed
+/// `summary:` (`inkentry_index::summariser::compose_structural_summary`), or
+/// the tier-3 MMR `λ`, folded into this one scheme.
+pub const SUMMARY_SCHEME: &str = "structural_v2";
 
 /// [`Database::pass_owed`] key for "every file's graph edges must be
 /// re-extracted", set by a migration step that changes what edge extraction
@@ -498,6 +499,18 @@ impl Database {
                 rusqlite::params![config],
             )
             .context("stamping chunker config provenance")?;
+        Ok(())
+    }
+
+    /// Record that every stored vector was composed under [`SUMMARY_SCHEME`].
+    /// Only a run that re-embedded everything (`index --force`) may call it.
+    pub fn stamp_summary_scheme(&self) -> Result<()> {
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO index_meta (key, value) VALUES ('summary_scheme', ?1)",
+                rusqlite::params![SUMMARY_SCHEME],
+            )
+            .context("stamping the summary scheme")?;
         Ok(())
     }
 
