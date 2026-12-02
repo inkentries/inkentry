@@ -3,6 +3,8 @@
 
 #[path = "chunking_tests/adversarial_chunker.rs"]
 mod adversarial_chunker;
+#[path = "chunking_tests/container_scope.rs"]
+mod container_scope;
 #[path = "chunking_tests/gap_coverage.rs"]
 mod gap_coverage;
 #[path = "chunking_tests/gap_names.rs"]

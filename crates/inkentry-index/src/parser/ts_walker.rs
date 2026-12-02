@@ -318,13 +318,12 @@ fn walk_node_inner(
         let doc_node = preceding_comment(&node);
         let docstring = doc_node.map(|c| c.utf8_text(ctx.src).unwrap_or("").to_owned());
 
-        // Build scope label for impl/class containers
-        let scope_label: Option<String> = match spec.chunk_kind {
-            ChunkKind::Impl | ChunkKind::Class => {
-                name.clone().map(|n| format!("{} {}", spec.kind, n))
-            }
-            _ => parent_scope.map(str::to_owned),
-        };
+        let scope_label = container_scope(&node, ctx, spec, name.as_deref())
+            .or_else(|| parent_scope.map(str::to_owned));
+        let own_scope = parent_scope
+            .map(str::to_owned)
+            .or_else(|| go_receiver_scope(&node, ctx));
+        let parent_scope = own_scope.as_deref();
 
         let start_row = node.start_position().row;
         let is_container = matches!(
@@ -529,8 +528,62 @@ pub(super) fn extract_name(
         "kotlin" => kotlin_decl_name(node, src),
         "swift" => swift_init_name(node),
         "javascript" | "jsx" | "typescript" | "tsx" => function_binding_name(node, src),
+        "rust" if node.kind() == "impl_item" => node
+            .child_by_field_name("type")
+            .and_then(|t| t.utf8_text(src).ok())
+            .map(str::to_owned),
         _ => None,
     }
+}
+
+// The scope a container gives the chunks inside it, in the language's own
+// words (`impl Display for Invoice`, `class Invoice`), never the grammar's
+// node kind.
+fn container_scope(
+    node: &tree_sitter::Node<'_>,
+    ctx: &WalkCtx<'_>,
+    spec: &NodeSpec,
+    name: Option<&str>,
+) -> Option<String> {
+    let name = name?;
+    let keyword = match spec.chunk_kind {
+        ChunkKind::Impl => {
+            let text = |field| {
+                node.child_by_field_name(field)
+                    .and_then(|n| n.utf8_text(ctx.src).ok())
+            };
+            return Some(match (ctx.language, text("trait")) {
+                ("rust", Some(tr)) => format!("impl {tr} for {}", text("type").unwrap_or(name)),
+                _ => format!("impl {name}"),
+            });
+        }
+        ChunkKind::Class => "class",
+        ChunkKind::Trait => "trait",
+        ChunkKind::Interface => "interface",
+        _ => return None,
+    };
+    Some(format!("{keyword} {name}"))
+}
+
+// A Go method is declared beside its type, not inside it, so its scope comes
+// from the receiver: `func (s *Server) Start()` is in `type Server`.
+fn go_receiver_scope(node: &tree_sitter::Node<'_>, ctx: &WalkCtx<'_>) -> Option<String> {
+    if ctx.language != "go" || node.kind() != "method_declaration" {
+        return None;
+    }
+    let receiver = node.child_by_field_name("receiver")?;
+    let param = (0..receiver.named_child_count())
+        .filter_map(|i| receiver.named_child(i as u32))
+        .find(|c| c.kind() == "parameter_declaration")?;
+    let mut ty = param.child_by_field_name("type")?;
+    loop {
+        ty = match ty.kind() {
+            "pointer_type" => ty.named_child(0)?,
+            "generic_type" => ty.child_by_field_name("type")?,
+            _ => break,
+        };
+    }
+    ty.utf8_text(ctx.src).ok().map(|t| format!("type {t}"))
 }
 
 // Whether `value` is a function, or a call wrapping one directly as an

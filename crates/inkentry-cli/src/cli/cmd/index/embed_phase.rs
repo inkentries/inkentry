@@ -2329,7 +2329,7 @@ mod tests {
         let queue2: Vec<PendingEmbedding> = missing
             .iter()
             .map(
-                |(id, _name, _meta, _summary, content, tc)| PendingEmbedding {
+                |(id, _name, _meta, _summary, content, tc, _path)| PendingEmbedding {
                     chunk_id: *id,
                     embedding_text: content.clone(),
                     token_count: *tc,

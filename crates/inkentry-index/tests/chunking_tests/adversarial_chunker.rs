@@ -104,30 +104,16 @@ fn multiple_oversized_siblings_keep_own_identity_no_cross_contamination() {
 
 #[test]
 fn anonymous_oversized_node_gets_none_identity_not_a_literal_none_string() {
-    // A Rust `impl` block is a built-in case of a genuinely anonymous node:
-    // `node_specs("rust")` maps `impl_item` with `name_field: None`, and rust
-    // has no language-specific fallback in `extract_name`. Fill one with only
-    // comments (no `fn`/`const` children) and oversize it, so the impl block
-    // itself re-windows with no preceding doc comment either.
-    let mut src = String::from("impl Foo {\n");
-    for i in 0..1200 {
-        src.push_str(&format!("    // filler comment line {i}\n"));
-    }
-    src.push_str("}\n");
+    let src = (0..1200)
+        .map(|i| format!("// filler comment line {i}\n"))
+        .collect::<String>();
     assert!(
         estimate_tokens(&src) > MAX_CHUNK_TOKENS,
         "fixture must exceed the cap"
     );
 
-    let chunks = SourceParser::parse(&src, "anon.rs", "rust").unwrap();
-    let windows: Vec<&Chunk> = chunks
-        .iter()
-        .filter(|c| matches!(c.kind, ChunkKind::Verbatim))
-        .collect();
-    assert!(
-        !windows.is_empty(),
-        "anonymous impl block body should be windowed"
-    );
+    let windows = sliding_window(&src, "anon.rs", "rust", None, None, None);
+    assert!(windows.len() > 1, "fixture should span multiple windows");
 
     for c in &windows {
         assert_eq!(c.name, None, "anonymous node must not synthesize a name");
@@ -140,6 +126,25 @@ fn anonymous_oversized_node_gets_none_identity_not_a_literal_none_string() {
             !text.contains("None"),
             "must not leak a literal Option::None debug artifact: {text:?}"
         );
+    }
+}
+
+#[test]
+fn an_oversized_impl_with_no_members_windows_under_its_type_name() {
+    let mut src = String::from("impl Foo {\n");
+    for i in 0..1200 {
+        src.push_str(&format!("    // filler comment line {i}\n"));
+    }
+    src.push_str("}\n");
+
+    let chunks = SourceParser::parse(&src, "anon.rs", "rust").unwrap();
+    let windows: Vec<&Chunk> = chunks
+        .iter()
+        .filter(|c| matches!(c.kind, ChunkKind::Verbatim))
+        .collect();
+    assert!(!windows.is_empty(), "the impl body should be windowed");
+    for c in &windows {
+        assert_eq!(c.name.as_deref(), Some("Foo"), "{c:#?}");
     }
 }
 

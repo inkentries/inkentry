@@ -1,5 +1,22 @@
 # Upgrading
 
+## 1.3.x to the next release
+
+**Run `inkentry index --force` once in each indexed project.** Code chunks are
+now embedded with their file path and the type they belong to, so vectors from
+1.3.x and earlier sit in a different place from new ones, and search quality is
+uneven until the project is re-indexed. Until then `inkentry index` warns that
+the index mixes chunk granularities.
+
+Neither store changes schema, and nothing migrates on first open.
+
+What is worth knowing:
+
+- **Code search results change.** Queries that name a model, module or
+  directory rank the matching code higher.
+- **Re-indexing takes a little longer than before.** Each chunk carries its
+  file path, about 15 more tokens to embed per chunk.
+
 ## 1.2.x to 1.3.0
 
 **Optional: run `inkentry index --force` once in each indexed project.** Nothing
