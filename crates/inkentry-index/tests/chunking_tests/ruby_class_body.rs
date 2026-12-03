@@ -410,7 +410,7 @@ fn declaration_runs_are_embedded_and_the_rule_change_is_stamped() {
         None,
     ));
     assert!(
-        inkentry_index::chunker_config_id().ends_with(";rules=6"),
+        inkentry_index::chunker_config_id().ends_with(";rules=7"),
         "{}",
         inkentry_index::chunker_config_id()
     );

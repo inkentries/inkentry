@@ -130,7 +130,10 @@ pub(super) fn node_specs(language: &str) -> Vec<NodeSpec> {
             s("function_definition", Function, None),
             s("class_specifier", Class, Some("name")),
             s("struct_specifier", Struct, Some("name")),
-            s("function_declarator", Function, Some("declarator")),
+            NodeSpec {
+                guard: Some(is_cpp_prototype),
+                ..s("function_declarator", Function, Some("declarator"))
+            },
         ],
         // JSON: no semantic node types — falls back to sliding-window automatically.
         "json" => vec![],
@@ -322,7 +325,7 @@ fn walk_node_inner(
             .or_else(|| parent_scope.map(str::to_owned));
         let own_scope = parent_scope
             .map(str::to_owned)
-            .or_else(|| go_receiver_scope(&node, ctx));
+            .or_else(|| declared_scope(&node, ctx));
         let parent_scope = own_scope.as_deref();
 
         let start_row = node.start_position().row;
@@ -407,7 +410,8 @@ fn walk_node_inner(
             }
         }
     } else {
-        // Not a target node — recurse with same parent scope
+        let scope = passthrough_scope(&node, ctx);
+        let parent_scope = scope.as_deref().or(parent_scope);
         for i in 0..node.child_count() {
             if let Some(child) = node.child(i as u32) {
                 walk_node_inner(child, ctx, parent_scope, out, depth + 1);
@@ -546,29 +550,137 @@ fn container_scope(
     name: Option<&str>,
 ) -> Option<String> {
     let name = name?;
-    let keyword = match spec.chunk_kind {
-        ChunkKind::Impl => {
-            let text = |field| {
-                node.child_by_field_name(field)
-                    .and_then(|n| n.utf8_text(ctx.src).ok())
-            };
-            return Some(match (ctx.language, text("trait")) {
-                ("rust", Some(tr)) => format!("impl {tr} for {}", text("type").unwrap_or(name)),
-                _ => format!("impl {name}"),
-            });
-        }
-        ChunkKind::Class => "class",
-        ChunkKind::Trait => "trait",
-        ChunkKind::Interface => "interface",
-        _ => return None,
+    let text = |field| {
+        node.child_by_field_name(field)
+            .and_then(|n| n.utf8_text(ctx.src).ok())
+    };
+    if matches!(spec.chunk_kind, ChunkKind::Impl) {
+        return Some(match (ctx.language, text("trait")) {
+            ("rust", Some(tr)) => format!("impl {tr} for {}", text("type").unwrap_or(name)),
+            _ => format!("impl {name}"),
+        });
+    }
+    let keyword = match (ctx.language, node.kind()) {
+        // Test code is never embedded, so scoping `mod tests` reaches no
+        // vector; other inline modules gain their name.
+        ("rust", "mod_item") => "mod",
+        ("ruby", "module") => "module",
+        ("csharp", "struct_declaration") | ("cpp", "struct_specifier") => "struct",
+        ("csharp", "record_declaration") => "record",
+        ("java" | "php", "enum_declaration") => "enum",
+        // One node covers class, struct, enum, extension and actor.
+        ("swift", "class_declaration") => text("declaration_kind").unwrap_or("class"),
+        ("kotlin", "object_declaration") => "object",
+        ("kotlin", "class_declaration") => kotlin_class_keyword(node),
+        _ => match spec.chunk_kind {
+            ChunkKind::Class => "class",
+            ChunkKind::Trait => "trait",
+            ChunkKind::Interface => "interface",
+            _ => return None,
+        },
     };
     Some(format!("{keyword} {name}"))
+}
+
+// Kotlin's `class_declaration` also covers `interface` and `enum class`, told
+// apart only by an unnamed keyword token or the body's kind.
+fn kotlin_class_keyword(node: &tree_sitter::Node<'_>) -> &'static str {
+    let mut children = (0..node.child_count()).filter_map(|i| node.child(i as u32));
+    if children.any(|c| c.kind() == "interface") {
+        "interface"
+    } else if (0..node.named_child_count())
+        .filter_map(|i| node.named_child(i as u32))
+        .any(|c| c.kind() == "enum_class_body")
+    {
+        "enum class"
+    } else {
+        "class"
+    }
+}
+
+// The scope a node that is not a chunk gives everything inside it: a TS
+// `namespace`, or an object literal bound to a name (`const api = { load() {} }`),
+// whose methods are chunks of their own.
+fn passthrough_scope(node: &tree_sitter::Node<'_>, ctx: &WalkCtx<'_>) -> Option<String> {
+    let name_of = |n: &tree_sitter::Node<'_>| {
+        n.child_by_field_name("name")
+            .and_then(|n| n.utf8_text(ctx.src).ok())
+            .map(str::to_owned)
+    };
+    match (ctx.language, node.kind()) {
+        ("typescript" | "tsx", "internal_module") => Some(format!("namespace {}", name_of(node)?)),
+        ("typescript" | "tsx", "module") => Some(format!("module {}", name_of(node)?)),
+        ("javascript" | "jsx" | "typescript" | "tsx", "object") => {
+            let declarator = node
+                .parent()
+                .filter(|p| p.kind() == "variable_declarator")?;
+            let declaration = declarator.parent()?;
+            let keyword = declaration.child(0)?.utf8_text(ctx.src).ok()?;
+            Some(format!("{keyword} {}", name_of(&declarator)?))
+        }
+        _ => None,
+    }
+}
+
+// The scope of a callable declared outside the body of the type it belongs to.
+fn declared_scope(node: &tree_sitter::Node<'_>, ctx: &WalkCtx<'_>) -> Option<String> {
+    match ctx.language {
+        "go" => go_receiver_scope(node, ctx),
+        "cpp" => cpp_qualifier_scope(node, ctx),
+        _ => None,
+    }
+}
+
+// An out-of-line C++ definition names its class or namespace in the declarator:
+// `void Foo::bar()` is in `Foo`. Which of the two it is, the definition alone
+// cannot tell, so the qualifier is taken as written.
+fn cpp_qualifier_scope(node: &tree_sitter::Node<'_>, ctx: &WalkCtx<'_>) -> Option<String> {
+    if node.kind() != "function_definition" {
+        return None;
+    }
+    let mut decl = node.child_by_field_name("declarator")?;
+    while decl.kind() != "qualified_identifier" {
+        decl = decl.child_by_field_name("declarator")?;
+    }
+    // `ns::A::b` nests as `ns::(A::b)`; everything before the innermost name
+    // is the qualifier.
+    let mut name = decl;
+    while name.kind() == "qualified_identifier" {
+        name = name.child_by_field_name("name")?;
+    }
+    let qualifier = std::str::from_utf8(ctx.src.get(decl.start_byte()..name.start_byte())?)
+        .ok()?
+        .trim_end()
+        .strip_suffix("::")?
+        .trim_end();
+    (!qualifier.is_empty()).then(|| qualifier.to_owned())
+}
+
+// A C++ `function_declarator` is a chunk only as a prototype (`int send(int);`,
+// a member declared in its class). In a definition, a parameter or a function
+// body it would repeat lines another chunk already holds.
+fn is_cpp_prototype(node: &tree_sitter::Node<'_>) -> bool {
+    let mut ancestor = node.parent();
+    while let Some(a) = ancestor {
+        if matches!(
+            a.kind(),
+            "function_definition"
+                | "parameter_declaration"
+                | "optional_parameter_declaration"
+                | "variadic_parameter_declaration"
+                | "lambda_expression"
+        ) {
+            return false;
+        }
+        ancestor = a.parent();
+    }
+    true
 }
 
 // A Go method is declared beside its type, not inside it, so its scope comes
 // from the receiver: `func (s *Server) Start()` is in `type Server`.
 fn go_receiver_scope(node: &tree_sitter::Node<'_>, ctx: &WalkCtx<'_>) -> Option<String> {
-    if ctx.language != "go" || node.kind() != "method_declaration" {
+    if node.kind() != "method_declaration" {
         return None;
     }
     let receiver = node.child_by_field_name("receiver")?;
