@@ -18,3 +18,8 @@ __pycache__/
 
 logs/
 *.log
+
+# Agentic PR review output
+.pr-review/
+tools/pr-review/bench/results/
+tools/pr-review/node_modules/

@@ -1,0 +1,13 @@
+{
+  "name": "inkentry-pr-review",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agentic PR review: product fit and code quality",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "dependencies": {
+    "@opencode-ai/sdk": "1.19.6",
+    "opencode-ai": "1.19.6"
+  }
+}
