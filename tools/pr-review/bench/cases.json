@@ -1,0 +1,15 @@
+[
+  { "pr": 423, "note": "docs only: PRODUCT.md", "expect": { "tier": "simple", "scope_verdict": "none" } },
+  { "pr": 441, "note": "docs only: ADR-081 amendment", "expect": { "tier": "simple", "scope_verdict": "none" } },
+  { "pr": 395, "note": "one-line CLI help text", "expect": { "tier": "full" } },
+  { "pr": 389, "note": "tiny clippy fix", "expect": { "tier": "full", "scope_verdict": "none" } },
+  { "pr": 440, "note": "dependabot cargo bump", "expect": { "tier": "full", "scope_verdict": "none" } },
+  { "pr": 392, "note": "small bug fix", "expect": { "tier": "full", "scope_verdict": "none" } },
+  { "pr": 393, "note": "single-file refactor", "expect": { "tier": "full", "scope_verdict": "none" } },
+  { "pr": 438, "note": "perf: skip unused LM head", "expect": { "tier": "full", "scope_verdict": "none" } },
+  { "pr": 442, "note": "feature: JS/TS constant callers in the call graph", "expect": { "tier": "full" } },
+  { "pr": 436, "note": "feature: score fusion in code search", "expect": { "tier": "full", "scope_verdict": "described" } },
+  { "pr": 359, "note": "feature: reconcile outcome on memory add events", "expect": { "tier": "full", "scope_verdict": "described" } },
+  { "pr": 357, "note": "large feature: memory add reconciles (ADR-100)", "expect": { "tier": "full", "scope_verdict": "described" } },
+  { "pr": 416, "note": "large refactor: 105-file crate move", "expect": { "tier": "full", "scope_verdict": "none" } }
+]

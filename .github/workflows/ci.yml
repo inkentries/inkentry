@@ -355,6 +355,21 @@ jobs:
             .github/scripts/write-deb-control.test.js \
             .github/scripts/version-order.test.js
 
+  pr-review-tool:
+    name: PR review tool tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Every module but src/opencode.mjs is pure, so the suite runs without
+      # installing the SDK. The shell expands the glob; `node --test <dir>` is
+      # not portable across Node versions.
+      - name: Test the PR review tool
+        run: node --test tools/pr-review/test/*.test.mjs
+
   docker-build:
     name: Docker image build
     runs-on: ubuntu-latest

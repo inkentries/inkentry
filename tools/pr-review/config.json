@@ -1,0 +1,31 @@
+{
+  "model": "deepseek/deepseek-flash",
+  "contextLimit": 1048576,
+  "outputReserveTokens": 32768,
+  "overheadTokens": 3000,
+  "maxSteps": {
+    "product-fit": 15,
+    "code-quality": 20
+  },
+  "timeouts": {
+    "reviewerMs": 600000,
+    "heartbeatMs": 30000,
+    "serverStartMs": 60000
+  },
+  "docsGlobs": [
+    "**/*.md",
+    "docs/**",
+    "LICENSE",
+    ".github/ISSUE_TEMPLATE/**"
+  ],
+  "excludes": [
+    "**/Cargo.lock",
+    "**/package-lock.json",
+    "docs/openapi.json",
+    "fuzz/corpus/**"
+  ],
+  "tiers": {
+    "simple": ["product-fit"],
+    "full": ["product-fit", "code-quality"]
+  }
+}

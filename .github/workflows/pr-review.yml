@@ -1,0 +1,101 @@
+name: PR review
+
+# Advisory review of a pull request against PRODUCT.md and STYLE.md. It posts
+# one sticky summary comment and inline comments and never blocks a merge. Only
+# same-repository, non-draft PRs run: a fork PR gets no secrets, and a
+# same-repository PR comes from someone with write access, who could change
+# this tool anyway. `workflow_dispatch` re-runs the review for a PR by number.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Review
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.draft == false &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.actor != 'dependabot[bot]')
+    permissions:
+      contents: read
+      pull-requests: write
+    timeout-minutes: 20
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check for the model key
+        id: key
+        run: |
+          if [ -z "$DEEPSEEK_API_KEY" ]; then
+            echo "::notice::DEEPSEEK_API_KEY is not set; skipping the PR review."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out the pull request
+        if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || format('refs/pull/{0}/head', inputs.pr) }}
+
+      - name: Check the Node version
+        if: steps.key.outputs.present == 'true'
+        run: |
+          node --version
+          node -e 'if (Number(process.versions.node.split(".")[0]) < 20) { console.error("::error::Node 20 or newer is required"); process.exit(1); }'
+
+      - name: Install the review tool
+        if: steps.key.outputs.present == 'true'
+        run: npm ci --prefix tools/pr-review
+
+      - name: Resolve the review base
+        if: steps.key.outputs.present == 'true'
+        id: range
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base="$EVENT_BASE_SHA"
+          if [ -z "$base" ]; then
+            base=$(gh pr view "$PR_NUMBER" --json baseRefOid --jq .baseRefOid)
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Review
+        if: steps.key.outputs.present == 'true'
+        env:
+          BASE_SHA: ${{ steps.range.outputs.base }}
+        run: >-
+          node tools/pr-review/src/cli.mjs review
+          --github
+          --pr "$PR_NUMBER"
+          --base "$BASE_SHA"
+          --head HEAD
+          --out "$RUNNER_TEMP/pr-review"
+
+      - name: Upload the run record
+        if: steps.key.outputs.present == 'true' && always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-review-${{ env.PR_NUMBER }}
+          path: |
+            ${{ runner.temp }}/pr-review/review-run.json
+            ${{ runner.temp }}/pr-review/summary.md
+          if-no-files-found: ignore

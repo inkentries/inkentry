@@ -22,6 +22,19 @@ updates:
           - "llama-cpp-2"
           - "llama-cpp-sys-2"
 
+  # opencode-ai provides the binary @opencode-ai/sdk spawns; the two are
+  # pinned to one version and break if they diverge, so they bump together.
+  - package-ecosystem: npm
+    directory: /tools/pr-review
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      opencode:
+        patterns:
+          - "@opencode-ai/sdk"
+          - "opencode-ai"
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
