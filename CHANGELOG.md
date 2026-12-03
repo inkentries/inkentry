@@ -20,6 +20,13 @@ vectors no longer match new ones until the project is re-indexed.
   `class Invoice`), so queries that name a model, module or directory rank the
   right code higher. Rust impl blocks and Go methods are now named after
   their type. Run `inkentry index --force` once to re-embed.
+- **More code is embedded with its enclosing scope.** Members of Ruby
+  modules, C# structs and records, Java and PHP enums, C++ structs, Rust
+  inline modules, TypeScript namespaces and named object literals now carry
+  their container, as do out-of-line C++ definitions (`void Foo::bar()`).
+  Swift and Kotlin scopes use the declaration's own keyword (`extension Foo`,
+  `object Repo`), and a C++ function definition is no longer indexed twice.
+  Run `inkentry index --force` once to re-index.
 
 ## [1.3.0] — 2026-12-01
 
