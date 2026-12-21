@@ -114,7 +114,15 @@ pub async fn status(args: StatusArgs, cfg: Config) -> Result<()> {
         });
 
         let embedding_dim: Option<u64> = if stats.embedding_count > 0 {
-            Some(crate::embeddings::EMBEDDING_DIM as u64)
+            // The width this index was built at (EMBEDDING_DIM unless it was
+            // built under the experimental INKENTRY_EXPERIMENT_CODE_DIM), read
+            // from its stamp, not from this process's setting.
+            Some(
+                db.recorded_embedding_dim()
+                    .ok()
+                    .flatten()
+                    .unwrap_or(crate::embeddings::EMBEDDING_DIM) as u64,
+            )
         } else {
             None
         };

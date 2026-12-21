@@ -76,6 +76,23 @@ pub const SUMMARY_SCHEME: &str = "structural_v1";
 /// embedding.
 pub const GRAPH_EDGES_REEXTRACT: &str = "graph_edges_reextract";
 
+/// The frozen initial index schema, with the `embeddings` column sized to
+/// [`crate::embeddings::code_index_dim`]. At the default width this is the
+/// migration file byte for byte.
+fn initial_index_schema() -> std::borrow::Cow<'static, str> {
+    const SQL: &str = include_str!("../../migrations/index_001_initial.sql");
+    let dim = crate::embeddings::code_index_dim();
+    if dim == crate::embeddings::EMBEDDING_DIM {
+        return std::borrow::Cow::Borrowed(SQL);
+    }
+    let full = format!("INT8[{}]", crate::embeddings::EMBEDDING_DIM);
+    debug_assert!(
+        SQL.contains(&full),
+        "index_001_initial.sql must declare {full}"
+    );
+    std::borrow::Cow::Owned(SQL.replace(&full, &format!("INT8[{dim}]")))
+}
+
 impl Database {
     /// Open (or create) the database at `path` and run all migrations.
     ///
@@ -322,7 +339,7 @@ impl Database {
         self.conn
             .execute_batch(&format!(
                 "BEGIN;\n{}\nPRAGMA user_version = {INITIAL_SCHEMA_VERSION};\nCOMMIT;",
-                include_str!("../../migrations/index_001_initial.sql")
+                initial_index_schema()
             ))
             .context("creating index schema")?;
 
@@ -395,6 +412,23 @@ impl Database {
         Ok(n == 0)
     }
 
+    /// The vector width the code index was built at, as stamped by
+    /// [`ensure_embedding_model`](Self::ensure_embedding_model), or `None` if
+    /// never stamped. Differs from `EMBEDDING_DIM` only for an index built
+    /// under the experimental `INKENTRY_EXPERIMENT_CODE_DIM`.
+    pub fn recorded_embedding_dim(&self) -> Result<Option<usize>> {
+        let raw: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT value FROM index_meta WHERE key = 'embedding_dim'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .context("reading embedding_dim")?;
+        Ok(raw.and_then(|v| v.parse().ok()))
+    }
+
     /// Read the recorded embedding-input composition scheme
     /// ([`SUMMARY_SCHEME`]), or `None` if never stamped.
     pub fn summary_scheme(&self) -> Result<Option<String>> {
@@ -425,6 +459,11 @@ impl Database {
     /// embeddings, stamping it on a fresh/legacy DB. A recorded id that differs
     /// is a hard error: mixing two model ids in one KNN space is corruption.
     pub fn ensure_embedding_model(&self, model_id: &str) -> Result<()> {
+        // The stamp carries the code-index dimension when it is not the
+        // default, so an index built truncated is refused at full width (and
+        // the reverse) by the same mismatch check as a model change.
+        let stamped = crate::embeddings::code_index_model_id(model_id);
+        let model_id = stamped.as_str();
         match self.embedding_model()? {
             Some(recorded) if recorded == model_id => Ok(()),
             Some(recorded) => anyhow::bail!(
@@ -437,7 +476,10 @@ impl Database {
                     .execute(
                         "INSERT OR REPLACE INTO index_meta (key, value) \
                          VALUES ('embedding_model', ?1), ('embedding_dim', ?2)",
-                        rusqlite::params![model_id, crate::embeddings::EMBEDDING_DIM.to_string()],
+                        rusqlite::params![
+                            model_id,
+                            crate::embeddings::code_index_dim().to_string()
+                        ],
                     )
                     .context("stamping embedding provenance")?;
                 Ok(())
@@ -506,7 +548,8 @@ impl Database {
     /// Takes the raw float vector; it is int8-quantised here for the
     /// `embeddings` `int8[896]` column (see `embeddings::vec_to_int8_blob`).
     pub fn insert_embedding(&self, chunk_id: i64, vector: &[f32]) -> Result<()> {
-        let blob = crate::embeddings::vec_to_int8_blob(vector);
+        let blob =
+            crate::embeddings::vec_to_int8_blob(&crate::embeddings::to_code_index_vector(vector));
         // The `embeddings` table is a sqlite-vec `vec0` virtual table, which does
         // not honour `INSERT OR REPLACE`/`ON CONFLICT`: a second insert for an
         // existing `chunk_id` raises a hard UNIQUE-constraint error instead of
@@ -560,7 +603,9 @@ impl Database {
     pub fn insert_embeddings(&self, rows: &[(i64, Vec<f32>)]) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
         for (chunk_id, vector) in rows {
-            let blob = crate::embeddings::vec_to_int8_blob(vector);
+            let blob = crate::embeddings::vec_to_int8_blob(
+                &crate::embeddings::to_code_index_vector(vector),
+            );
             tx.execute(
                 "DELETE FROM embeddings WHERE chunk_id = ?1",
                 rusqlite::params![chunk_id],

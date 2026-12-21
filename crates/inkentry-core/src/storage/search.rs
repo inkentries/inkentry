@@ -43,7 +43,8 @@ impl Database {
         limit: usize,
         graph_rank_alpha: f32,
     ) -> Result<Vec<crate::search::SearchResult>> {
-        let query_blob = crate::embeddings::vec_to_int8_blob(query);
+        let query_blob =
+            crate::embeddings::vec_to_int8_blob(&crate::embeddings::to_code_index_vector(query));
         let limit = limit.min(1_000);
         let sql = format!(
             "WITH knn AS (
